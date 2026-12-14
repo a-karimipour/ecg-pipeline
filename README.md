@@ -1,4 +1,4 @@
-# ECG data pipeline with a question-answering agent
+﻿# ECG data pipeline with a question-answering agent
 
 A small project that does four things with public ECG recordings:
 
@@ -16,7 +16,7 @@ There is also a local web page: one tab to explore the records and their quality
 A small demo database (10.8 MB) is included, so you can look at everything at once.
 
 ```
-git clone <this repository>
+git clone https://github.com/a-karimipour/ecg-pipeline.git
 cd ecg-pipeline
 python -m venv .venv
 .venv\Scripts\activate            # on Linux or macOS: source .venv/bin/activate
@@ -83,7 +83,7 @@ The limits (in `src/ecgpipe/quality.py`) are simple defaults chosen after lookin
 
 ### Things the checks found in the real data
 
-- MIT-BIH records 116 and 223 reach the converter limit (±5.12 mV); QT record sel42 has 10.9 % of one channel at its limit (the only record that fails).
+- MIT-BIH records 116 and 223 reach the converter limit (آ±5.12 mV); QT record sel42 has 10.9 % of one channel at its limit (the only record that fails).
 - QT records sele0112, sele0116 and sele0136 reach 10.8, 14.5 and 16.7 mV.
 - MIT-BIH record 232 and QT record sel232 have beat intervals outside 0.2 to 3 s (long pauses).
 - 91 of the 105 QT records have no age or sex in the header. This is why the QT bar on the Explore tab looks mostly "warn".
