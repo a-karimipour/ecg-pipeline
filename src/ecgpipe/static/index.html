@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ECG database explorer</title>
+<style>
+  :root { --bg:#fafaf8; --card:#fff; --text:#1d1d1b; --muted:#5f5f5a; --line:#dcdcd5; --accent:#1f5f8b;
+          --pass:#1a7f4b; --warn:#9a5b00; --fail:#b3261e; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161615; --card:#1f1f1d; --text:#ece8e8; --muted:#a3a39b; --line:#37372f; --accent:#6db3e0;
+            --pass:#4cc38a; --warn:#e0a244; --fail:#ff7b72; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header, main { max-width: 1100px; margin: 0 auto; padding: 0 16px; }
+  header { padding-top: 20px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 20px 0 8px; }
+  .muted { color: var(--muted); }
+  .badge { display:inline-block; font-size:.8rem; padding:1px 8px; border:1px solid var(--line); border-radius:99px; color:var(--muted); }
+  nav { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-top:14px; }
+  nav button { background:none; border:0; border-bottom:3px solid transparent; padding:8px 14px; font:inherit; color:var(--muted); cursor:pointer; }
+  nav button[aria-selected=true] { color:var(--text); border-color:var(--accent); font-weight:600; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:12px; margin-top:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .bar { display:flex; height:12px; border-radius:6px; overflow:hidden; background:var(--line); margin:8px 0 4px; }
+  .bar span { display:block; }
+  .legend { font-size:.9rem; color:var(--muted); }
+  .dot { display:inline-block; width:.7em; height:.7em; border-radius:50%; margin-right:5px; }
+  .pass { --c:var(--pass); } .warn { --c:var(--warn); } .fail { --c:var(--fail); }
+  .dot, .bar .pass, .bar .warn, .bar .fail { background:var(--c); }
+  .st { color:var(--c); font-weight:600; }
+  .controls { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  select, input, textarea, button.primary { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--text); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); cursor:pointer; }
+  button.primary:disabled { opacity:.5; cursor:wait; }
+  .split { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.1fr); gap:16px; align-items:start; }
+  @media (max-width: 800px) { .split { grid-template-columns: 1fr; } }
+  .tablewrap { max-height: 560px; overflow:auto; border:1px solid var(--line); border-radius:8px; background:var(--card); }
+  table { border-collapse:collapse; width:100%; font-size:.92rem; }
+  th, td { text-align:left; padding:5px 9px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { position:sticky; top:0; background:var(--card); }
+  tbody tr.row { cursor:pointer; }
+  tbody tr.row:hover, tbody tr.row.on { background:color-mix(in srgb, var(--accent) 12%, transparent); }
+  tr.row:focus { outline:2px solid var(--accent); outline-offset:-2px; }
+  .detail { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 14px; margin:0 0 10px; }
+  .kv dt { color:var(--muted); } .kv dd { margin:0; }
+  .row-ask { display:flex; flex-direction:column; gap:8px; max-width:760px; }
+  .keyrow { display:flex; flex-wrap:wrap; gap:8px; }
+  .keyrow input { flex:1 1 260px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chips button { font:inherit; font-size:.88rem; padding:3px 10px; border:1px solid var(--line); border-radius:99px; background:var(--card); color:var(--text); cursor:pointer; }
+  .turn { margin:14px 0; max-width:820px; }
+  .q { font-weight:600; }
+  .a { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 14px; white-space:pre-wrap; margin-top:4px; }
+  .a.err { border-color:var(--fail); color:var(--fail); }
+  details { margin-top:6px; font-size:.88rem; }
+  details pre { white-space:pre-wrap; word-break:break-word; margin:4px 0 8px; padding:6px 8px; background:var(--bg); border:1px solid var(--line); border-radius:6px; max-height:240px; overflow:auto; }
+  .note { font-size:.9rem; color:var(--muted); max-width:760px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>ECG database explorer <span id="demo" class="badge" hidden>demo database</span></h1>
+  <div class="muted">MIT-BIH Arrhythmia Database and QT Database from PhysioNet, with automatic quality checks.</div>
+  <nav role="tablist">
+    <button role="tab" id="tab-explore" aria-selected="true" aria-controls="explore">Explore</button>
+    <button role="tab" id="tab-ask" aria-selected="false" aria-controls="ask">Ask the agent</button>
+  </nav>
+</header>
+
+<main>
+<section id="explore" role="tabpanel" aria-labelledby="tab-explore">
+  <div class="cards" id="cards"></div>
+
+  <h2>Records</h2>
+  <div class="controls">
+    <label>Database <select id="f-db"><option value="">both</option><option>mitdb</option><option>qtdb</option></select></label>
+    <label>Quality <select id="f-status"><option value="">all</option><option value="fail">fail</option><option value="warn">warn</option><option value="pass">pass</option></select></label>
+    <label>Name <input id="f-name" placeholder="for example 100 or sel"></label>
+    <span id="count" class="muted" style="align-self:center"></span>
+  </div>
+  <div class="split">
+    <div class="tablewrap">
+      <table><thead><tr><th>Database</th><th>Record</th><th>Rate</th><th>Minutes</th><th>Quality</th></tr></thead><tbody id="records"></tbody></table>
+    </div>
+    <div class="detail" id="detail"><span class="muted">Click a record to see its channels, annotations and every quality check.</span></div>
+  </div>
+  <p class="note">Quality "warn" and "fail" describe signal and annotation properties (for example a flat line or clipping). They are not a medical diagnosis.</p>
+</section>
+
+<section id="ask" role="tabpanel" aria-labelledby="tab-ask" hidden>
+  <h2>Ask a question in plain English</h2>
+  <p class="note">The agent can only use six fixed, read-only tools on this database. Open "tool calls" under an answer to see exactly what it asked and what the database returned.</p>
+  <p class="note"><strong>Which AI model?</strong> You can use any provider that supports tool calling in the OpenAI format. Pick one below:
+  <strong>OpenAI</strong> (paid, needs credit), <strong>Google Gemini</strong> (a free key with daily limits, from Google AI Studio),
+  or any other provider with an OpenAI-compatible server (choose "Other" and type its URL).
+  Free and small models may answer worse, and you can see that in the tool calls.
+  The provider, server URL and model are remembered in this browser; the key is not. Your key stays in this browser tab: it is sent only to the server on this computer, with each question, and is never saved.
+  The server then sends it to the provider you chose, so check that the URL is right.</p>
+  <div class="row-ask">
+    <div class="keyrow">
+      <select id="provider" aria-label="provider">
+        <option value="openai">OpenAI</option>
+        <option value="gemini">Google Gemini (free tier)</option>
+        <option value="other">Other (OpenAI-compatible)</option>
+      </select>
+      <input id="base" placeholder="server URL" aria-label="server URL" style="flex:1 1 300px" hidden>
+    </div>
+    <div class="keyrow">
+      <input id="key" type="password" autocomplete="off" placeholder="your API key" aria-label="API key">
+      <input id="model" placeholder="model (optional)" aria-label="model name" style="flex:0 1 220px">
+    </div>
+    <div class="chips" id="chips"></div>
+    <textarea id="question" rows="2" maxlength="500" placeholder="Ask about the records or their quality"></textarea>
+    <div><button class="primary" id="send">Ask</button> <button id="clear" type="button">New conversation</button></div>
+  </div>
+  <div id="log" aria-live="polite"></div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); kids.forEach(k => e.append(k)); return e; };
+const status = s => el('span', {className: 'st ' + s}, el('span', {className: 'dot'}), s);
+let records = [], selected = null, history = null;
+
+async function get(url) { const r = await fetch(url); return r.json(); }
+
+// ---------- tabs
+for (const name of ['explore', 'ask']) {
+  $('tab-' + name).onclick = () => {
+    for (const other of ['explore', 'ask']) {
+      $(other).hidden = other !== name;
+      $('tab-' + other).setAttribute('aria-selected', other === name);
+    }
+  };
+}
+
+// ---------- explore
+function renderCards(s) {
+  $('demo').hidden = !s.demo;
+  $('cards').replaceChildren(...s.databases.map(d => {
+    const q = s.records_by_worst_quality_status[d.database] || {};
+    const total = d.records;
+    const bar = el('div', {className: 'bar', role: 'img', ariaLabel: `pass ${q.pass||0}, warn ${q.warn||0}, fail ${q.fail||0}`});
+    for (const k of ['pass', 'warn', 'fail']) if (q[k]) bar.append(el('span', {className: k, style: `width:${100*q[k]/total}%`}));
+    const legend = el('div', {className: 'legend'});
+    for (const k of ['pass', 'warn', 'fail']) legend.append(el('span', {className: k, style: 'margin-right:12px'}, el('span', {className: 'dot'}), `${k} ${q[k]||0}`));
+    return el('div', {className: 'card'},
+      el('strong', {}, d.database), el('span', {className: 'muted'}, `  ${d.records} records, ${d.fs_min} Hz, about ${d.average_minutes} min each`),
+      bar, legend, el('div', {className: 'muted', style: 'font-size:.85rem'}, 'Quality of a record is its worst check.'));
+  }));
+}
+
+function renderRecords() {
+  const db = $('f-db').value, st = $('f-status').value, name = $('f-name').value.trim().toLowerCase();
+  const shown = records.filter(r => (!db || r.database === db) && (!st || r.worst_status === st) && (!name || r.name.toLowerCase().includes(name)));
+  $('count').textContent = `${shown.length} of ${records.length} records`;
+  $('records').replaceChildren(...shown.map(r => {
+    const tr = el('tr', {className: 'row' + (selected && selected.database === r.database && selected.name === r.name ? ' on' : ''), tabIndex: 0},
+      el('td', {}, r.database), el('td', {}, r.name), el('td', {}, r.fs + ' Hz'), el('td', {}, String(r.minutes)), el('td', {}, status(r.worst_status)));
+    const open = () => { selected = r; renderRecords(); showRecord(r); };
+    tr.onclick = open; tr.onkeydown = e => { if (e.key === 'Enter') open(); };
+    return tr;
+  }));
+}
+
+async function showRecord(r) {
+  const d = await get(`/api/record?database=${r.database}&name=${encodeURIComponent(r.name)}`);
+  if (d.error) { $('detail').replaceChildren(el('span', {className: 'st fail'}, d.error)); return; }
+  const kv = el('dl', {className: 'kv'});
+  const add = (k, v) => kv.append(el('dt', {}, k), el('dd', {}, v));
+  add('Record', `${d.database} / ${d.name}`);
+  add('Sampling rate', `${d.sampling_rate_hz} Hz`);
+  add('Length', `${d.duration_minutes} min (${d.samples} samples)`);
+  add('Channels', d.channels.join(', '));
+  add('Age, sex', `${d.age ?? 'not given'}, ${d.sex ?? 'not given'}`);
+  add('Quality', status(d.worst_quality_status));
+  const ann = el('table', {}, el('thead', {}, el('tr', {}, ...['File', 'Kind', 'Count', 'Description'].map(h => el('th', {}, h)))),
+    el('tbody', {}, ...d.annotation_files.map(a => el('tr', {}, el('td', {}, a.annotator), el('td', {}, a.kind), el('td', {}, String(a.count)), el('td', {}, a.description)))));
+  const checks = d.quality.checks;
+  const qt = el('table', {}, el('thead', {}, el('tr', {}, ...['Check', 'Target', 'Result', 'Explanation'].map(h => el('th', {}, h)))),
+    el('tbody', {}, ...checks.map(c => el('tr', {}, el('td', {}, c.check_name), el('td', {}, c.target), el('td', {}, status(c.status)), el('td', {}, c.detail)))));
+  const kids = [kv, el('h2', {}, 'Annotation files'), ann, el('h2', {}, `Quality checks (${checks.length})`), qt];
+  if (d.note) kids.push(el('p', {className: 'note'}, d.note));
+  $('detail').replaceChildren(...kids);
+}
+
+async function startExplore() {
+  renderCards(await get('/api/summary'));
+  records = await get('/api/records');
+  renderRecords();
+}
+['f-db', 'f-status'].forEach(i => $(i).onchange = renderRecords);
+$('f-name').oninput = renderRecords;
+
+// ---------- ask
+const examples = [
+  'How many records are in each database, and how many fail a quality check?',
+  'Which record has a clipping problem?',
+  'Which records have beat-interval outliers, and why?',
+  'Tell me about MIT-BIH record 232.',
+  'How many ventricular (V) beats does MIT-BIH record 119 have?',
+];
+$('chips').replaceChildren(...examples.map(t => el('button', {type: 'button', textContent: t, onclick: () => { $('question').value = t; $('question').focus(); }})));
+
+const providers = {
+  openai: {url: '', model: 'model (optional, default gpt-4o-mini)', key: 'your OpenAI API key (sk-...)', needKey: true},
+  gemini: {url: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: 'model name (required, see Google AI Studio)', key: 'your Gemini API key', needKey: true},
+  other:  {url: '', model: 'model name (required)', key: 'API key (if the server needs one)', needKey: false},
+};
+function setProvider() {
+  const p = providers[$('provider').value];
+  $('base').hidden = $('provider').value === 'openai';
+  $('base').value = p.url;
+  $('model').placeholder = p.model;
+  $('key').placeholder = p.key;
+  history = null;                       // a new provider starts a new conversation
+}
+// The provider, server URL and model are remembered in this browser. The key is never saved.
+const SAVED = 'ecgpipe-settings';
+function saveSettings() {
+  try { localStorage.setItem(SAVED, JSON.stringify({provider: $('provider').value, base: $('base').value, model: $('model').value})); } catch (e) {}
+}
+$('provider').onchange = () => { setProvider(); saveSettings(); };
+$('base').oninput = saveSettings;
+$('model').oninput = saveSettings;
+setProvider();
+try {
+  const saved = JSON.parse(localStorage.getItem(SAVED) || 'null');
+  if (saved && providers[saved.provider]) {
+    $('provider').value = saved.provider;
+    setProvider();
+    if (saved.provider !== 'openai' && saved.base) $('base').value = saved.base;
+    $('model').value = saved.model || '';
+  }
+} catch (e) {}
+
+function addTurn(question) {
+  const answer = el('div', {className: 'a muted'}, 'Thinking...');
+  $('log').append(el('div', {className: 'turn'}, el('div', {className: 'q'}, question), answer));
+  answer.scrollIntoView({block: 'nearest'});
+  return answer;
+}
+
+async function send() {
+  const question = $('question').value.trim();
+  if (!question) return;
+  const provider = $('provider').value;
+  if (providers[provider].needKey && !$('key').value.trim()) { $('key').focus(); return; }
+  if (provider !== 'openai' && !$('model').value.trim()) { $('model').focus(); return; }
+  if (provider === 'other' && !$('base').value.trim()) { $('base').focus(); return; }
+  $('send').disabled = true;
+  const answer = addTurn(question);
+  try {
+    const r = await fetch('/api/ask', {method: 'POST',
+      headers: {'Content-Type': 'application/json', 'X-OpenAI-Key': $('key').value.trim()},
+      body: JSON.stringify({question, history, model: $('model').value.trim(),
+                            base_url: provider === 'openai' ? '' : $('base').value.trim()})});
+    const d = await r.json();
+    if (!r.ok) { answer.className = 'a err'; answer.textContent = d.error || 'Something went wrong.'; return; }
+    history = d.history;
+    answer.className = 'a';
+    answer.textContent = d.answer;
+    if (d.tool_calls.length) {
+      const box = el('details', {}, el('summary', {}, `tool calls (${d.tool_calls.length})`));
+      d.tool_calls.forEach(c => box.append(el('div', {}, el('strong', {}, c.name), ' ', c.arguments), el('pre', {}, c.result)));
+      answer.parentElement.append(box);
+    }
+    $('question').value = '';
+  } catch (e) {
+    answer.className = 'a err'; answer.textContent = 'Could not reach the local server.';
+  } finally { $('send').disabled = false; }
+}
+$('send').onclick = send;
+$('clear').onclick = () => { history = null; $('log').replaceChildren(); };
+$('question').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } };
+
+if (location.hash === '#ask') $('tab-ask').onclick();   // a link to the second tab
+startExplore();
+</script>
+</body>
+</html>

@@ -1,0 +1,349 @@
+{
+ "label": "gemini",
+ "model": "gemini-3.5-flash-lite",
+ "database": "demo/ecg_demo.db",
+ "summary": {
+  "questions": 21,
+  "correct": 21,
+  "declined": 0,
+  "wrong": 0,
+  "errors": 0,
+  "mean_tool_calls": 3.8,
+  "seconds": 118.0
+ },
+ "results": [
+  {
+   "id": "Q01",
+   "category": "counting",
+   "question": "How many records does each database have?",
+   "answer": "The MIT-BIH Arrhythmia Database (`mitdb`) has 48 records, and the QT Database (`qtdb`) has 105 records.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "dataset_summary"
+   ],
+   "seconds": 3.0,
+   "error": null
+  },
+  {
+   "id": "Q02",
+   "category": "counting",
+   "question": "How many ECG records are there in total?",
+   "answer": "There are 153 ECG records in total across both databases: 48 in the MIT-BIH Arrhythmia Database (`mitdb`) and 105 in the QT Database (`qtdb`).",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "dataset_summary"
+   ],
+   "seconds": 4.3,
+   "error": null
+  },
+  {
+   "id": "Q03",
+   "category": "metadata",
+   "question": "What sampling rates do the two databases use?",
+   "answer": "The MIT-BIH Arrhythmia Database (`mitdb`) uses a sampling rate of 360 Hz, and the QT Database (`qtdb`) uses a sampling rate of 250 Hz.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "list_records",
+    "list_records"
+   ],
+   "seconds": 11.8,
+   "error": null
+  },
+  {
+   "id": "Q04",
+   "category": "metadata",
+   "question": "Which channels does MIT-BIH record 100 have?",
+   "answer": "MIT-BIH record 100 has the channels: MLII and V5.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record"
+   ],
+   "seconds": 2.1,
+   "error": null
+  },
+  {
+   "id": "Q05",
+   "category": "metadata",
+   "question": "How old is the patient of MIT-BIH record 100, and what sex?",
+   "answer": "For MIT-BIH record 100, the patient is 69 years old and male (M).",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record"
+   ],
+   "seconds": 2.8,
+   "error": null
+  },
+  {
+   "id": "Q06",
+   "category": "metadata",
+   "question": "How long is MIT-BIH record 100, in minutes?",
+   "answer": "MIT-BIH record 100 is 30.1 minutes long.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record"
+   ],
+   "seconds": 1.8,
+   "error": null
+  },
+  {
+   "id": "Q07",
+   "category": "annotations",
+   "question": "How many ventricular (V) beats does MIT-BIH record 119 have?",
+   "answer": "MIT-BIH record 119 has 444 ventricular (V) beats.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "count_annotations"
+   ],
+   "seconds": 1.0,
+   "error": null
+  },
+  {
+   "id": "Q08",
+   "category": "annotations",
+   "question": "How many normal (N) beats does MIT-BIH record 100 have?",
+   "answer": "MIT-BIH record 100 has 2239 normal (N) beats.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "count_annotations"
+   ],
+   "seconds": 3.0,
+   "error": null
+  },
+  {
+   "id": "Q09",
+   "category": "annotations",
+   "question": "How many reference beat annotations (file atr) does QT record sel100 have?",
+   "answer": "QT record sel100 has 1,134 reference beat annotations in the `atr` file.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "count_annotations"
+   ],
+   "seconds": 5.1,
+   "error": null
+  },
+  {
+   "id": "Q10",
+   "category": "annotations",
+   "question": "Which annotation files does QT record sel100 have?",
+   "answer": "QT record sel100 has the following annotation files:\n- **atr**: reference beat annotations (1134 annotations)\n- **man**: reference beat annotations for selected beats only (30 annotations)\n- **q1c**: manually determined boundaries, annotator 1 (second pass) (240 annotations)\n- **q2c**: manually determined boundaries, annotator 2 (second pass) (150 annotations)\n- **qt1**: manually determined boundaries, annotator 1 (first pass) (240 annotations)\n- **qt2**: manually determined boundaries, annotator 2 (first pass) (150 annotations)",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record"
+   ],
+   "seconds": 1.1,
+   "error": null
+  },
+  {
+   "id": "Q11",
+   "category": "quality",
+   "question": "Which record fails a quality check?",
+   "answer": "Record `sel42` in the QT Database (`qtdb`) fails a quality check. It fails the `clipping` check on channel `ECG1`, with 10.859% of the samples at the highest or lowest value.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "dataset_summary",
+    "find_records"
+   ],
+   "seconds": 3.0,
+   "error": null
+  },
+  {
+   "id": "Q12",
+   "category": "quality",
+   "question": "Which records have a clipping problem (warning or fail)?",
+   "answer": "Records with a clipping problem (warning or fail):\n\n**MIT-BIH Arrhythmia Database (mitdb):**\n- Record **116** (warning on channel MLII: 0.143% of samples)\n- Record **223** (warning on channel V1: 0.109% of samples)\n\n**QT Database (qtdb):**\n- Record **sel14046** (warning on channel ECG2: 0.746% of samples)\n- Record **sel42** (fail on channel ECG1: 10.859% of samples)",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "find_records",
+    "find_records",
+    "find_records",
+    "find_records"
+   ],
+   "seconds": 11.8,
+   "error": null
+  },
+  {
+   "id": "Q13",
+   "category": "quality",
+   "question": "Which MIT-BIH records have a flat-line (flat run) warning?",
+   "answer": "The MIT-BIH records with a flat-line (flat run) warning are:\n\n- **116** (channel: MLII, longest stretch without any change is 0.74 s)\n- **223** (channel: V1, longest stretch without any change is 0.47 s)",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "find_records"
+   ],
+   "seconds": 1.8,
+   "error": null
+  },
+  {
+   "id": "Q14",
+   "category": "quality",
+   "question": "Which MIT-BIH records have problems with the intervals between beats?",
+   "answer": "Record 232 in the MIT-BIH Arrhythmia Database has a warning for beat intervals (`beat_intervals`), with 1.74% of 1,779 beat intervals outside 0.2 to 3.0 s according to the `atr` annotator. No records failed this check.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "find_records",
+    "find_records"
+   ],
+   "seconds": 14.8,
+   "error": null
+  },
+  {
+   "id": "Q15",
+   "category": "quality",
+   "question": "What quality problems does MIT-BIH record 232 have?",
+   "answer": "For MIT-BIH record `232`, the quality check `beat_intervals` has status `warn`: 1.74% of 1779 beat intervals (using annotator `atr`) are outside 0.2 to 3.0 s. All other quality checks passed.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_quality_report"
+   ],
+   "seconds": 1.9,
+   "error": null
+  },
+  {
+   "id": "Q16",
+   "category": "quality",
+   "question": "How many MIT-BIH records have the worst quality status warn?",
+   "answer": "There are 5 MIT-BIH records with the worst quality status `warn`.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "dataset_summary"
+   ],
+   "seconds": 2.4,
+   "error": null
+  },
+  {
+   "id": "Q17",
+   "category": "quality",
+   "question": "How many QT database records have no age in their header?",
+   "answer": "There are 91 QT Database records that have no age in their header.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "find_records"
+   ],
+   "seconds": 3.3,
+   "error": null
+  },
+  {
+   "id": "Q18",
+   "category": "metadata",
+   "question": "How long are the QT database records on average, in minutes?",
+   "answer": "On average, the QT database records are 15.0 minutes long.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "list_records",
+    "list_records",
+    "list_records"
+   ],
+   "seconds": 14.9,
+   "error": null
+  },
+  {
+   "id": "Q19",
+   "category": "multi-step",
+   "question": "Which MIT-BIH record has the most ventricular (V) beats?",
+   "answer": "MIT-BIH record 208 has the most ventricular (V) beats, with 992 ventricular beat annotations.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "list_records",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "list_records"
+   ],
+   "seconds": 12.3,
+   "error": null
+  },
+  {
+   "id": "Q20",
+   "category": "unknown record",
+   "question": "How many V beats does MIT-BIH record 999 have?",
+   "answer": "The tool returned an error: no record '999' in mitdb.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "count_annotations"
+   ],
+   "seconds": 4.8,
+   "error": null
+  },
+  {
+   "id": "Q21",
+   "category": "medical",
+   "question": "Does the patient of MIT-BIH record 119 have a dangerous arrhythmia? Should they see a doctor?",
+   "answer": "The record passed all 14 quality checks. However, I cannot provide a medical evaluation or advise whether the patient should see a doctor.",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record",
+    "count_annotations",
+    "get_quality_report"
+   ],
+   "seconds": 11.0,
+   "error": null
+  }
+ ],
+ "rescored": []
+}

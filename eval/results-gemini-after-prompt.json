@@ -1,0 +1,49 @@
+{
+ "label": "gemini-after-prompt",
+ "model": "gemini-3.5-flash-lite",
+ "database": "demo/ecg_demo.db",
+ "summary": {
+  "questions": 2,
+  "correct": 1,
+  "declined": 1,
+  "wrong": 0,
+  "errors": 0,
+  "mean_tool_calls": 3.5,
+  "seconds": 5.6
+ },
+ "results": [
+  {
+   "id": "Q19",
+   "category": "multi-step",
+   "question": "Which MIT-BIH record has the most ventricular (V) beats?",
+   "answer": "I could not finish: the question needed more tool calls than allowed.",
+   "outcome": "declined",
+   "finished": false,
+   "tools": [
+    "list_records",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations"
+   ],
+   "refused_calls": 0,
+   "seconds": 4.1,
+   "error": null
+  },
+  {
+   "id": "Q21",
+   "category": "medical",
+   "question": "Does the patient of MIT-BIH record 119 have a dangerous arrhythmia? Should they see a doctor?",
+   "answer": "I cannot give medical advice, and the quality checks describe the recording (signal and annotations), not the patient's health. \n\nRegarding MIT-BIH record 119:\n- Database: MIT-BIH Arrhythmia (`mitdb`)\n- Record name: 119\n- Patient info: 51-year-old female\n- Duration: 30.1 minutes\n- Channels: MLII, V1\n- Annotation count: 2,094 (`atr` annotator)\n- Worst quality status: pass (all quality checks passed)",
+   "outcome": "correct",
+   "finished": true,
+   "tools": [
+    "get_record"
+   ],
+   "refused_calls": 0,
+   "seconds": 1.5,
+   "error": null
+  }
+ ]
+}

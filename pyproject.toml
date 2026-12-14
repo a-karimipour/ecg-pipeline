@@ -1,0 +1,34 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecgpipe"
+version = "0.1.0"
+description = "ECG data pipeline: import PhysioNet records, quality checks, and an LLM agent that answers questions through fixed read-only tools"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "wfdb>=4.1,<5",
+    "numpy",
+    "pandas",
+    "openai>=1.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+ecgpipe-import = "ecgpipe.importer:main"
+ecgpipe-quality = "ecgpipe.quality:main"
+ecgpipe-agent = "ecgpipe.agent:main"
+ecgpipe-web = "ecgpipe.web:main"
+ecgpipe-demo = "ecgpipe.demo:main"
+ecgpipe-eval = "ecgpipe.evaluation:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ecgpipe = ["static/*.html"]

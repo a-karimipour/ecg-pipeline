@@ -1,0 +1,9 @@
+.venv/
+data/
+*.db
+!demo/ecg_demo.db
+__pycache__/
+.env
+.pytest_cache/
+*.egg-info/
+.vscode/
