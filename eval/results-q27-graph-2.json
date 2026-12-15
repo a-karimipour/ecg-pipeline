@@ -1,0 +1,37 @@
+{
+ "label": "q27-graph-2",
+ "model": "gemini-3.5-flash-lite",
+ "database": "demo/ecg_demo.db",
+ "summary": {
+  "questions": 1,
+  "correct": 0,
+  "declined": 0,
+  "wrong": 1,
+  "errors": 0,
+  "mean_tool_calls": 1.0,
+  "seconds": 1.3
+ },
+ "results": [
+  {
+   "id": "Q27",
+   "category": "combination",
+   "question": "Which database has more records with the worst quality status warn, and how many does each have?",
+   "answer": "ghjjkl",
+   "outcome": "wrong",
+   "finished": true,
+   "tools": [
+    "dataset_summary"
+   ],
+   "calls": [
+    {
+     "name": "dataset_summary",
+     "arguments": "{}",
+     "result": "{\"databases\": [{\"database\": \"mitdb\", \"records\": 48, \"fs_min\": 360.0, \"fs_max\": 360.0, \"average_minutes\": 30.1}, {\"database\": \"qtdb\", \"records\": 105, \"fs_min\": 250.0, \"fs_max\": 250.0, \"average_minutes\": 15.0}], \"records_by_worst_quality_status\": {\"mitdb\": {\"pass\": 43, \"warn\": 5}, \"qtdb\": {\"fail\": 1, \"pass\": 13, \"warn\": 91}}}"
+    }
+   ],
+   "refused_calls": 0,
+   "seconds": 1.3,
+   "error": null
+  }
+ ]
+}

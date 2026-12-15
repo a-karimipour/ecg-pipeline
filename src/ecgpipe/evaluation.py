@@ -247,6 +247,9 @@ def run_question(agent, question, retries=3, sleep=time.sleep, history=None, kee
             return {"id": question.id, "category": question.category, "question": question.text,
                     "answer": result.answer, "outcome": score(question, result.answer, tools),
                     "finished": result.finished, "tools": tools,
+                    # what the agent sent and got back, so a wrong answer can be traced to the tool or to the model
+                    "calls": [{"name": c["name"], "arguments": c["arguments"], "result": c["result"][:400]}
+                              for c in result.tool_calls],
                     "refused_calls": sum(bool(c.get("refused")) for c in result.tool_calls),
                     "seconds": round(time.time() - started, 1), "error": None}
         except Exception as error:                      # keep going: one failed question must not stop the run
@@ -307,6 +310,8 @@ def main():
     parser.add_argument("--model", default=None)
     parser.add_argument("--base-url", default=None)
     parser.add_argument("--api-key-env", default="OPENAI_API_KEY", help="name of the variable that holds the key")
+    parser.add_argument("--agent", choices=["loop", "graph"], default="loop",
+                        help="loop = the hand-written agent (agent.py), graph = the same agent as a LangGraph graph")
     parser.add_argument("--label", default="run")
     parser.add_argument("--delay", type=float, default=0.0, help="seconds to wait between questions (free tiers need 4 to 6)")
     parser.add_argument("--out", default="eval")
@@ -321,7 +326,12 @@ def main():
     key = os.environ.get(args.api_key_env)
     if not key and not args.base_url:
         raise SystemExit(f"{args.api_key_env} is not set (put it in .env), or use --base-url for a local server.")
-    agent = Agent(args.db, client=make_client(key, args.base_url), model=args.model)
+    if args.agent == "graph":
+        from .agent_langgraph import GraphAgent       # imported here: the loop agent does not need langgraph
+        agent_class = GraphAgent
+    else:
+        agent_class = Agent
+    agent = agent_class(args.db, client=make_client(key, args.base_url), model=args.model)
     plain = sqlite3.connect(Path(args.db).resolve().as_uri() + "?mode=ro", uri=True)    # for the expected answers
     questions = build_questions(plain)
     plain.close()

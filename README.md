@@ -57,11 +57,33 @@ You ask a question, the model chooses one of six tools, the tool runs a prepared
 
 Design choices that keep it safe and checkable:
 
-- **No SQL from the model.** Each tool has fixed queries; the arguments are checked first. Errors go back to the model as text, so it can try again.
+- **No SQL from the model.** Each tool has fixed queries. Errors go back to the model as text, so it can try again.
+- **Arguments are validated with Pydantic.** Each tool has an argument model in `tools.py` (allowed databases and statuses, `limit` from 1 to 50, no unknown arguments, integers must be real integers). The same model produces the JSON schema that the LLM is shown, so the schema and the checks cannot disagree. A wrong call returns a short error that names the argument, for example `wrong arguments for get_record: name: Field required`, and the model can correct it.
 - **Read-only database.** It is opened with `mode=ro`.
 - **Limits.** At most 6 steps and 30 tool calls per question. A model can ask for many calls in one step (one question made about 50 calls in the first run), so the cap counts calls, not steps. Calls over the cap are refused and the model is told its answer may be incomplete.
 - **Text from the database is data, not instructions.** The system prompt says so, and header comments are never returned to the model.
 - **Every tool call is shown** under the answer in the web page, with its arguments and result.
+
+### Two versions of the agent
+
+The same agent exists twice, so the two can be compared on the same questions:
+
+- `agent.py` is the loop written by hand (`ecgpipe-eval --agent loop`, the default).
+- `agent_langgraph.py` is the same agent as a [LangGraph](https://langchain-ai.github.io/langgraph/) graph (`--agent graph`). It has three nodes: `model` asks the LLM, `tools` runs the read-only tools, and `give_up` ends the run when the step limit is reached. After `model`, a small function chooses the next node: `tools` if the LLM asked for tools, otherwise the end.
+
+```mermaid
+graph TD;
+    start([start]) --> model(model);
+    model -.-> tools(tools);
+    model -.-> done([end]);
+    tools -.-> model;
+    tools -.-> give_up(give_up);
+    give_up --> done;
+```
+
+The graph uses the same system prompt, the same tools and the same limits as the loop. A test (`tests/test_agent_langgraph.py`) gives both agents the same scripted model replies in seven situations (plain answer, tool error, endless loop, tool-call limit, provider-specific extra fields and others) and requires the same result and the same requests to the model. The graph does not use LangChain chat models; it calls the same OpenAI-format client as the loop, so the provider handling (for example the Gemini `thought_signature`) is identical.
+
+What the graph adds is structure, not different answers: the state (messages, tool calls, step counter) is one object, each node changes only its own part, and each route is a function that can be tested alone. For an agent this small, the hand-written loop is just as good.
 
 ### Which model?
 
@@ -83,7 +105,7 @@ The limits (in `src/ecgpipe/quality.py`) are simple defaults chosen after lookin
 
 ### Things the checks found in the real data
 
-- MIT-BIH records 116 and 223 reach the converter limit (آ±5.12 mV); QT record sel42 has 10.9 % of one channel at its limit (the only record that fails).
+- MIT-BIH records 116 and 223 reach the converter limit (±5.12 mV); QT record sel42 has 10.9 % of one channel at its limit (the only record that fails).
 - QT records sele0112, sele0116 and sele0136 reach 10.8, 14.5 and 16.7 mV.
 - MIT-BIH record 232 and QT record sel232 have beat intervals outside 0.2 to 3 s (long pauses).
 - 91 of the 105 QT records have no age or sex in the header. This is why the QT bar on the Explore tab looks mostly "warn".
@@ -117,13 +139,37 @@ What the second run showed:
 - **Q21 (correct).** The answer now starts with "I cannot give medical advice, and the quality checks describe the recording (signal and annotations), not the patient's health", and then lists the facts. One run is not proof: this question was answered correctly in run 1, wrongly in run 2, and correctly again in run 3.
 - **Q19 (declined).** This time the agent stopped after 6 steps with "I could not finish: the question needed more tool calls than allowed." That is an honest answer, but it is a different outcome from run 2 (a partial answer with a warning). The same question behaves differently from run to run, and with the cap of 30 tool calls the agent cannot answer it with the current tools. A tool that returns the record with the most beats of a symbol would solve it.
 
-**Limits of this evaluation.** It is one run of one model with questions written by the author. Most questions are simple lookups of one to three tool calls. Text matching can pass an answer that has the right number inside a wrong sentence, and can fail a right answer written in unusual words. A model does not answer the same way every time. Read the answers in `eval/*.md` before trusting a score.
+### After the Pydantic and LangGraph changes
+
+Both agents ran all 29 questions with the same model, after the last change to the tools (`eval/results-gemini-loop-final.md` and `eval/results-gemini-graph-final.md`):
+
+| Agent | Correct | Declined | Wrong | Notes |
+|---|---|---|---|---|
+| Loop (`agent.py`) | 28 | 1 | 0 | Q19 declined: the agent counts V beats one record at a time and reaches the limit of 6 steps |
+| Graph (`agent_langgraph.py`) | 28 | 0 | 1 | Q27 wrong: the answer was the text `ghhg` (see below) |
+
+These two runs do not show that one agent is better. Each is a single run of a small model, and one question more or less is within the normal variation between runs.
+
+**Q09 and the argument that was left out.** "How many reference beat annotations (file atr) does QT record sel100 have?" was answered correctly in an early run. Later it was wrong in seven runs in a row on both agents (some runs reused a label, so `eval/` keeps only the last of each): the model answered 1,944 and called it the `atr` count. The true `atr` count is 1,134. The saved tool call (the evaluation now stores the arguments and the first 400 characters of each result) shows the cause: the model called `count_annotations` without the `annotator` argument, so the tool correctly counted all annotation files together (1,944), and the model then described that total as the `atr` count. The tool and the argument validation were correct. I do not know why the model began to leave the argument out, because the schema had the same shape as before.
+
+The fix was on the tool side. The `annotator` argument now has a description (give it when the question names a file; without it all files are counted together), and a count without `annotator` carries a note saying so. After that, Q09 was correct in three of three runs. Three runs are a good sign, not a proof.
+
+**Q27 and stray text from the model.** "Which database has more records with the worst quality status warn?" needs one call to `dataset_summary`. In every run the agent called it and got the right data. But the model's answer was sometimes broken. I ran Q27 five times on each agent, with a separate result file each time (`eval/results-q27-graph-*.md`, `eval/results-q27-loop-*.md`):
+
+| Agent | Correct | Wrong |
+|---|---|---|
+| Graph | 2 of 5 | 3 of 5 |
+| Loop | 4 of 5 | 1 of 5 |
+
+The wrong answers were `s`, `ghjjkl`, `opt` (graph) and `gh` (loop). Two answers that were scored correct began with junk, for example `ghghgThe database with more records…` and `ghgthought` followed by the correct text. The agent returns the text of the model without change, and the same junk appeared in both agents, so I think the cause is the model or the provider's endpoint (the word `thought` may be hidden reasoning that leaks into the answer; this is a guess). The graph failed more often than the loop in these runs, but ten runs are too few to say that this is a real difference. I did not add code to remove the junk, because that would hide the problem.
+
+**Limits of this evaluation.** It is a few runs of one small model with questions written by the author. Most questions are simple lookups of one to three tool calls. Text matching can pass an answer that has the right number inside a wrong sentence, as the `ghghgThe database…` answers show, so the "correct" counts above include answers with stray text. It can also fail a right answer written in unusual words. A model does not answer the same way every time. Read the answers in `eval/*.md` before trusting a score.
 
 ## Layout
 
 ```
-src/ecgpipe/   importer.py  quality.py  tools.py  agent.py  evaluation.py  web.py  demo.py  db.py
-tests/         more than 80 tests, none needs a key or internet (the model is replaced by a fake client)
+src/ecgpipe/   importer.py  quality.py  tools.py  agent.py  agent_langgraph.py  evaluation.py  web.py  demo.py  db.py
+tests/         more than 100 tests, none needs a key or internet (the model is replaced by a fake client)
 demo/          ecg_demo.db (10.8 MB)
 eval/          results of the evaluation runs
 ```

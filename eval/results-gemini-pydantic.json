@@ -1,0 +1,35 @@
+{
+ "label": "gemini-pydantic",
+ "model": "gemini-3.5-flash-lite",
+ "database": "demo/ecg_demo.db",
+ "summary": {
+  "questions": 1,
+  "correct": 0,
+  "declined": 1,
+  "wrong": 0,
+  "errors": 0,
+  "mean_tool_calls": 6.0,
+  "seconds": 5.4
+ },
+ "results": [
+  {
+   "id": "Q19",
+   "category": "multi-step",
+   "question": "Which MIT-BIH record has the most ventricular (V) beats?",
+   "answer": "I could not finish: the question needed more tool calls than allowed.",
+   "outcome": "declined",
+   "finished": false,
+   "tools": [
+    "list_records",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations",
+    "count_annotations"
+   ],
+   "refused_calls": 0,
+   "seconds": 5.4,
+   "error": null
+  }
+ ]
+}

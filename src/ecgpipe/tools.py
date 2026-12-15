@@ -6,10 +6,17 @@ opened read-only, so even a mistake in a tool cannot change the data.
 
 Every tool returns a small dictionary (never a huge table), and an error is returned
 as {"error": "..."} so the agent can read it and try again.
+
+The arguments of each tool are described once, as a Pydantic model (see "the arguments"
+below). The same model checks the arguments the LLM sends and produces the JSON schema
+the LLM is shown, so the two cannot disagree.
 """
 import json
 import sqlite3
 from pathlib import Path
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 DATABASES = ("mitdb", "qtdb")
 STATUSES = ("pass", "warn", "fail")
@@ -30,20 +37,7 @@ class ToolError(Exception):
     """A problem with the arguments of a tool call (reported to the agent, not a crash)."""
 
 
-def _check_database(database):
-    if database is not None and database not in DATABASES:
-        raise ToolError(f"database must be one of {list(DATABASES)}, not {database!r}")
-
-
-def _check_limit(limit):
-    if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= MAX_LIMIT:
-        raise ToolError(f"limit must be a whole number from 1 to {MAX_LIMIT}")
-
-
 def _find_record(conn, database, name):
-    _check_database(database)
-    if database is None:
-        raise ToolError("database is required")
     row = conn.execute("SELECT * FROM records WHERE database = ? AND name = ?", (database, str(name))).fetchone()
     if row is None:
         similar = [r["name"] for r in conn.execute(
@@ -83,10 +77,6 @@ def dataset_summary(conn):
 
 def list_records(conn, database=None, limit=20, offset=0):
     """List records (name, sampling rate, length, worst quality status), 20 per call by default."""
-    _check_database(database)
-    _check_limit(limit)
-    if not isinstance(offset, int) or offset < 0:
-        raise ToolError("offset must be a whole number from 0")
     where, args = ("WHERE r.database = ?", [database]) if database else ("", [])
     total = conn.execute(f"SELECT COUNT(*) FROM records r {where}", args).fetchone()[0]
     rows = conn.execute(
@@ -130,10 +120,6 @@ def get_quality_report(conn, database, name, include_passed=False):
 
 def find_records(conn, check_name=None, status=None, database=None, limit=20):
     """Find records with a given quality problem, for example check_name='clipping', status='fail'."""
-    _check_database(database)
-    _check_limit(limit)
-    if status is not None and status not in STATUSES:
-        raise ToolError(f"status must be one of {list(STATUSES)}")
     known = [row[0] for row in conn.execute("SELECT DISTINCT check_name FROM quality_checks ORDER BY 1")]
     if check_name is not None and check_name not in known:
         raise ToolError(f"unknown check_name {check_name!r}; the checks are {known}")
@@ -169,45 +155,126 @@ def count_annotations(conn, database, name, annotator=None, symbol=None):
         args.append(str(symbol))
     count = conn.execute(f"SELECT COUNT(*) FROM annotations WHERE {' AND '.join(conditions)}", args).fetchone()[0]
     result = {"database": database, "name": record["name"], "annotator": annotator, "symbol": symbol, "count": count}
-    if annotator is None and left_out:
-        result["note"] = f"The count leaves out the annotation files {left_out}, which are not in the demo database"
+    notes = []
+    if annotator is None:
+        notes.append("annotator was not given, so this counts ALL annotation files of the record together; "
+                     "to count one file, call again with annotator, for example 'atr'")
+        if left_out:
+            notes.append(f"it leaves out the annotation files {left_out}, which are not in the demo database")
+    if notes:
+        result["note"] = "; ".join(notes).capitalize()
     return result
+
+
+# ---------------------------------------------------------------- the arguments
+
+DatabaseName = Literal["mitdb", "qtdb"]          # keep in step with DATABASES
+Status = Literal["pass", "warn", "fail"]         # keep in step with STATUSES
+_DB_TEXT = "mitdb (MIT-BIH Arrhythmia) or qtdb (QT Database)"
+
+
+class Arguments(BaseModel):
+    """Base of all argument models. An argument the tool does not have is an error, not ignored.
+
+    Numbers are accepted as record names (the model may send 100 instead of "100"), but
+    integers must really be integers: 1.5, "5" and true are rejected.
+    """
+    model_config = ConfigDict(extra="forbid", coerce_numbers_to_str=True)
+
+
+class NoArguments(Arguments):
+    pass
+
+
+class ListRecordsArguments(Arguments):
+    database: Optional[DatabaseName] = Field(None, description=_DB_TEXT)
+    limit: int = Field(20, strict=True, ge=1, le=MAX_LIMIT, description=f"1 to {MAX_LIMIT}, default 20")
+    offset: int = Field(0, strict=True, ge=0, description="skip this many records, default 0")
+
+
+class RecordArguments(Arguments):
+    database: DatabaseName = Field(description=_DB_TEXT)
+    name: str = Field(description="record name, for example '100' (mitdb) or 'sel100' (qtdb)")
+
+
+class QualityReportArguments(RecordArguments):
+    include_passed: bool = Field(False, strict=True, description="also list passed checks")
+
+
+class FindRecordsArguments(Arguments):
+    check_name: Optional[str] = None
+    status: Optional[Status] = None
+    database: Optional[DatabaseName] = Field(None, description=_DB_TEXT)
+    limit: int = Field(20, strict=True, ge=1, le=MAX_LIMIT, description=f"1 to {MAX_LIMIT}, default 20")
+
+
+class CountAnnotationsArguments(RecordArguments):
+    annotator: Optional[str] = Field(
+        None, description="annotation file, for example 'atr'. Required when the question names a file; "
+                          "if it is missing, all annotation files are counted together")
+    symbol: Optional[str] = Field(None, description="beat symbol, for example 'V' or 'N'")
 
 
 # ---------------------------------------------------------------- what the agent sees
 
-def _schema(function, description, properties=None, required=()):
+def _simple(node):
+    """Make a Pydantic JSON schema plain, as the LLM services expect it.
+
+    Pydantic adds titles, and writes an optional argument as anyOf [real type, null].
+    Here a missing argument just means "not given", so both are removed.
+    """
+    if isinstance(node, list):
+        return [_simple(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+    node = dict(node)
+    for options in [node.pop("anyOf", None)]:
+        if options:                                   # keep the real type, drop "null"
+            node.update(next(option for option in options if option.get("type") != "null"))
+    node.pop("title", None)
+    node.pop("default", None)
+    return {key: _simple(value) if key != "properties" else {name: _simple(spec) for name, spec in value.items()}
+            for key, value in node.items()}
+
+
+def _schema(function, description, arguments):
+    parameters = _simple(arguments.model_json_schema())
+    parameters.setdefault("properties", {})
+    parameters.setdefault("required", [])
     return {"type": "function", "function": {
-        "name": function.__name__, "description": description,
-        "parameters": {"type": "object", "properties": properties or {}, "required": list(required),
-                       "additionalProperties": False}}}
+        "name": function.__name__, "description": description, "parameters": parameters}}
 
 
-_DB = {"type": "string", "enum": list(DATABASES), "description": "mitdb (MIT-BIH Arrhythmia) or qtdb (QT Database)"}
-_NAME = {"type": "string", "description": "record name, for example '100' (mitdb) or 'sel100' (qtdb)"}
-
-TOOL_SCHEMAS = [
-    _schema(dataset_summary, "Overview: number of records per database and how many records pass, warn or fail the quality checks."),
-    _schema(list_records, "List records with sampling rate, length in minutes and worst quality status.",
-            {"database": _DB, "limit": {"type": "integer", "description": "1 to 50, default 20"},
-             "offset": {"type": "integer", "description": "skip this many records, default 0"}}),
-    _schema(get_record, "Metadata of one record: sampling rate, length, age, sex, channels, annotation files, quality status.",
-            {"database": _DB, "name": _NAME}, ["database", "name"]),
-    _schema(get_quality_report, "Quality checks of one record. By default only the checks that did not pass.",
-            {"database": _DB, "name": _NAME, "include_passed": {"type": "boolean", "description": "also list passed checks"}},
-            ["database", "name"]),
-    _schema(find_records, "Find records with a quality problem. Filter by check name and status. Check names: "
-            "metadata, signal_length, missing_values, flat_run, clipping, amplitude, annotations_in_range, "
-            "annotations_sorted, annotation_symbols, beat_intervals, has_annotations, signal_readable.",
-            {"check_name": {"type": "string"}, "status": {"type": "string", "enum": list(STATUSES)},
-             "database": _DB, "limit": {"type": "integer", "description": "1 to 50, default 20"}}),
-    _schema(count_annotations, "Count the annotations of one record, optionally for one annotation file (atr, man, q1c, pu0 ...) or one symbol (N, V, A ...).",
-            {"database": _DB, "name": _NAME, "annotator": {"type": "string"}, "symbol": {"type": "string"}},
-            ["database", "name"]),
+# each tool: the function, the arguments it accepts, and what the LLM is told about it
+_TOOL_TABLE = [
+    (dataset_summary, NoArguments,
+     "Overview: number of records per database and how many records pass, warn or fail the quality checks."),
+    (list_records, ListRecordsArguments,
+     "List records with sampling rate, length in minutes and worst quality status."),
+    (get_record, RecordArguments,
+     "Metadata of one record: sampling rate, length, age, sex, channels, annotation files, quality status."),
+    (get_quality_report, QualityReportArguments,
+     "Quality checks of one record. By default only the checks that did not pass."),
+    (find_records, FindRecordsArguments,
+     "Find records with a quality problem. Filter by check name and status. Check names: "
+     "metadata, signal_length, missing_values, flat_run, clipping, amplitude, annotations_in_range, "
+     "annotations_sorted, annotation_symbols, beat_intervals, has_annotations, signal_readable."),
+    (count_annotations, CountAnnotationsArguments,
+     "Count the annotations of one record, optionally for one annotation file (atr, man, q1c, pu0 ...) or one symbol (N, V, A ...)."),
 ]
 
-TOOLS = {function.__name__: function for function in
-         (dataset_summary, list_records, get_record, get_quality_report, find_records, count_annotations)}
+TOOL_SCHEMAS = [_schema(function, text, model) for function, model, text in _TOOL_TABLE]
+TOOLS = {function.__name__: function for function, _, _ in _TOOL_TABLE}
+ARGUMENT_MODELS = {function.__name__: model for function, model, _ in _TOOL_TABLE}
+
+
+def _describe(error):
+    """A ValidationError as one short sentence the LLM can act on."""
+    parts = []
+    for problem in error.errors():
+        where = ".".join(str(item) for item in problem["loc"]) or "arguments"
+        parts.append(f"{where}: {problem['msg']}")
+    return "; ".join(parts)
 
 MAX_RESULT_CHARS = 6000
 
@@ -223,13 +290,14 @@ def call_tool(conn, name, arguments):
         kwargs = json.loads(arguments) if isinstance(arguments, str) and arguments.strip() else (arguments or {})
         if not isinstance(kwargs, dict):
             raise ToolError("the arguments must be a JSON object")
-        result = TOOLS[name](conn, **kwargs)
+        checked = ARGUMENT_MODELS[name](**kwargs)         # Pydantic: types, ranges, allowed values
+        result = TOOLS[name](conn, **checked.model_dump())
     except ToolError as error:
         result = {"error": str(error)}
     except json.JSONDecodeError:
         result = {"error": "the arguments are not valid JSON"}
-    except TypeError as error:  # a missing or an unknown argument
-        result = {"error": f"wrong arguments for {name}: {error}"}
+    except ValidationError as error:
+        result = {"error": f"wrong arguments for {name}: {_describe(error)}"}
     text = json.dumps(result, default=str)
     if len(text) > MAX_RESULT_CHARS:
         text = text[:MAX_RESULT_CHARS] + ' ... [cut: the result was too long, use a smaller limit or filters]'

@@ -76,6 +76,14 @@ def test_count_annotations(conn):
     assert run(conn, "count_annotations", database="mitdb", name="good", annotator="pu0")["count"] == 0
 
 
+def test_a_count_without_annotator_says_that_it_counts_all_files(conn):
+    # a model once reported such a total as "the atr count" (eval question Q09)
+    total = run(conn, "count_annotations", database="mitdb", name="good")
+    assert "all annotation files" in total["note"]
+    one_file = run(conn, "count_annotations", database="mitdb", name="good", annotator="atr")
+    assert "note" not in one_file and one_file["count"] == 20
+
+
 def test_unknown_record_gives_an_error_with_similar_names(conn):
     result = run(conn, "get_record", database="qtdb", name="bad")
     assert "no record 'bad'" in result["error"] and "sel_bad" in result["error"]
@@ -92,6 +100,35 @@ def test_unknown_record_gives_an_error_with_similar_names(conn):
 ])
 def test_bad_arguments_return_an_error_instead_of_failing(conn, tool, arguments):
     assert "error" in run(conn, tool, **arguments)
+
+
+@pytest.mark.parametrize("tool, arguments, expected_in_message", [
+    ("list_records", {"limit": 1000}, "limit"),                       # names the argument
+    ("list_records", {"limit": 5.5}, "limit"),                        # not a whole number
+    ("list_records", {"limit": True}, "limit"),                       # true is not a number here
+    ("list_records", {"limit": "5"}, "limit"),                        # text is not a number
+    ("find_records", {"status": "terrible"}, "status"),
+    ("get_record", {"database": "mitdb"}, "name"),                    # missing argument is named
+    ("get_record", {"database": "mitdb", "name": "good", "x": 1}, "x"),  # unknown argument is named
+    ("get_quality_report", {"database": "mitdb", "name": "good", "include_passed": "yes"}, "include_passed"),
+])
+def test_argument_errors_name_the_wrong_argument(conn, tool, arguments, expected_in_message):
+    assert expected_in_message in run(conn, tool, **arguments)["error"]
+
+
+def test_a_number_is_accepted_as_a_record_name(conn):
+    # the model may send 100 instead of "100"; the record does not exist here, but the arguments are fine
+    assert "no record '100'" in run(conn, "get_record", database="mitdb", name=100)["error"]
+
+
+def test_the_schema_comes_from_the_argument_models():
+    schema = {s["function"]["name"]: s["function"]["parameters"] for s in tools.TOOL_SCHEMAS}
+    assert schema["get_record"]["required"] == ["database", "name"]
+    assert schema["list_records"]["properties"]["limit"]["maximum"] == tools.MAX_LIMIT
+    assert schema["find_records"]["properties"]["status"]["enum"] == list(tools.STATUSES)
+    assert all(s["additionalProperties"] is False for s in schema.values())
+    # the allowed values in the models and in the constants must agree
+    assert list(tools.DatabaseName.__args__) == list(tools.DATABASES)
 
 
 def test_unknown_tool_and_broken_json(conn):

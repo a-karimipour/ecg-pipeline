@@ -1,4 +1,5 @@
 """Tests for the evaluation: the scoring rules, the retry, the report, and the real question list."""
+import json
 import sqlite3
 from pathlib import Path
 
@@ -76,6 +77,9 @@ def test_run_evaluation_with_a_fake_model(demo_db):
     results = run_evaluation(Agent(demo_db, client=client), questions)
     assert [r["outcome"] for r in results] == ["correct", "wrong"]
     assert results[0]["tools"] == ["count_annotations"] and results[1]["tools"] == []
+    call = results[0]["calls"][0]                    # the arguments and the result are saved for tracing wrong answers
+    assert json.loads(call["arguments"])["symbol"] == "V" and json.loads(call["result"])["count"] == 10
+    assert results[1]["calls"] == []
     assert summarise(results) == {**summarise(results), "questions": 2, "correct": 1, "wrong": 1, "errors": 0}
 
 
